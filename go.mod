@@ -2,6 +2,8 @@ module github.com/openshift/aws-load-balancer-operator
 
 go 1.25.0
 
+toolchain go1.26.10
+
 require (
 	github.com/aws/aws-sdk-go-v2 v1.16.2
 	github.com/aws/aws-sdk-go-v2/config v1.13.1
