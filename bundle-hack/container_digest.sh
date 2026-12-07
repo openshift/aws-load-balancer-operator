@@ -2,7 +2,7 @@
 # Operator
 export OPERATOR_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-rhel8-operator@sha256:6bdb5bea1e9aeeadb54e4d4d22993adfb30e6cb9947fd9627faadac11aebac1b'
 # Controller
-export OPERAND_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-controller-rhel8@sha256:2192b4ec610800ed470255698048d31165bf204162f5e8c7962057fa9f356e8c'
+export OPERAND_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-controller-rhel8@sha256:fc4564362f1a1c0cd5d6401b117afa12e8e5d2cc5cd1e70720580da2949d7ae7'
 # kube-rbac-proxy
 # Latest version of v4.12 tag is used.
 # Catalog link (health grade A): https://catalog.redhat.com/en/software/containers/openshift4/ose-kube-rbac-proxy/5cdb2634dd19c778293b4d98?image=6ad077325d0c16ad248fe84c
