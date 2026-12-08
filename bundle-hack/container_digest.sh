@@ -1,6 +1,6 @@
 # Do not remove comment lines, they are there to reduce conflicts
 # Operator
-export OPERATOR_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-rhel8-operator@sha256:6bdb5bea1e9aeeadb54e4d4d22993adfb30e6cb9947fd9627faadac11aebac1b'
+export OPERATOR_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-rhel8-operator@sha256:191bb9a7d1765fb8610bb0a04bccadd9327087b228ea2235a0b81c3b09482c6f'
 # Controller
 export OPERAND_IMAGE_PULLSPEC='registry.redhat.io/albo/aws-load-balancer-controller-rhel8@sha256:fc4564362f1a1c0cd5d6401b117afa12e8e5d2cc5cd1e70720580da2949d7ae7'
 # kube-rbac-proxy
