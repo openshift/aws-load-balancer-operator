@@ -25,7 +25,7 @@ COPY . /workspace
 # Build
 RUN go build -tags strictfipsruntime -a -o manager main.go
 
-FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:5b61e076a4f213441175e0b7b48f4c0ddd574760d78fddb098c426e0417d1fe3
+FROM registry.access.redhat.com/ubi9/ubi-minimal:latest@sha256:d529488be6796da23a6957df54c1ba7319372de0b1e35f941626998ccdbcfa2b
 
 # Define build arguments to receive dynamic values
 ARG FULL_COMMIT
