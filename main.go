@@ -52,6 +52,7 @@ import (
 	"github.com/openshift/aws-load-balancer-operator/pkg/aws"
 	"github.com/openshift/aws-load-balancer-operator/pkg/controllers/awsloadbalancercontroller"
 	"github.com/openshift/aws-load-balancer-operator/pkg/operator"
+	albowebhook "github.com/openshift/aws-load-balancer-operator/pkg/webhook"
 	//+kubebuilder:scaffold:imports
 )
 
@@ -197,6 +198,12 @@ func main() {
 		setupLog.Error(err, "unable to create webhook", "webhook", "AWSLoadBalancerController")
 		os.Exit(1)
 	}
+	mgr.GetWebhookServer().Register(
+		albowebhook.TargetGroupBindingValidatePath,
+		&webhook.Admission{
+			Handler: albowebhook.NewTargetGroupBindingValidator(mgr.GetClient(), namespace),
+		},
+	)
 	//+kubebuilder:scaffold:builder
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
