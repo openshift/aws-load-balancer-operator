@@ -18,13 +18,16 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
 
@@ -65,6 +68,7 @@ const (
 
 var (
 	cfg                aws.Config
+	kubeConfig         *rest.Config
 	kubeClient         client.Client
 	kubeClientSet      *kubernetes.Clientset
 	infra              configv1.Infrastructure
@@ -104,7 +108,8 @@ func init() {
 }
 
 func TestMain(m *testing.M) {
-	kubeConfig, err := config.GetConfig()
+	var err error
+	kubeConfig, err = config.GetConfig()
 	if err != nil {
 		fmt.Printf("failed to get kube config: %s\n", err)
 		os.Exit(1)
@@ -1208,6 +1213,149 @@ func TestAWSLoadBalancerControllerOpenAPIValidation(t *testing.T) {
 			waitForDeletion(context.TODO(), t, kubeClient, alb2, defaultTimeout)
 		}()
 		t.Fatalf("didn't fail to create aws load balancer controller with invalid role arn")
+	}
+}
+
+// TestTargetGroupBindingWebhook verifies that non-cluster-admin tenant users with namespace-scoped
+// TargetGroupBinding RBAC permissions are denied by the operator's validating admission webhook,
+// while cluster-admin can still create and remove finalizers from TargetGroupBinding resources.
+func TestTargetGroupBindingWebhook(t *testing.T) {
+	getOperator(t)
+
+	testNamespace := "aws-load-balancer-test-tgb-webhook"
+	t.Logf("Creating test namespace %q", testNamespace)
+	ns := createTestNamespace(t, testNamespace)
+	defer func() {
+		waitForDeletion(context.TODO(), t, kubeClient, ns, defaultTimeout)
+	}()
+
+	tenantSA := &corev1.ServiceAccount{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "tenant-editor",
+			Namespace: testNamespace,
+		},
+	}
+	if err := kubeClient.Create(context.TODO(), tenantSA); err != nil {
+		t.Fatalf("failed to create tenant service account: %v", err)
+	}
+
+	// Grant explicit namespaced TargetGroupBinding permissions in addition to the built-in admin role
+	// so the request always reaches the admission webhook regardless of cluster-level OLM roleAggregation settings.
+	tgbRole := &rbacv1.Role{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "tgb-writer",
+			Namespace: testNamespace,
+		},
+		Rules: []rbacv1.PolicyRule{
+			{
+				APIGroups: []string{"elbv2.k8s.aws"},
+				Resources: []string{"targetgroupbindings"},
+				Verbs:     []string{"create", "update", "patch", "get"},
+			},
+		},
+	}
+	if err := kubeClient.Create(context.TODO(), tgbRole); err != nil {
+		t.Fatalf("failed to create TargetGroupBinding role: %v", err)
+	}
+
+	for _, binding := range []*rbacv1.RoleBinding{
+		{
+			ObjectMeta: v1.ObjectMeta{Name: "tenant-admin", Namespace: testNamespace},
+			Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantSA.Name, Namespace: testNamespace}},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: "admin"},
+		},
+		{
+			ObjectMeta: v1.ObjectMeta{Name: "tenant-tgb-writer", Namespace: testNamespace},
+			Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantSA.Name, Namespace: testNamespace}},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: tgbRole.Name},
+		},
+	} {
+		if err := kubeClient.Create(context.TODO(), binding); err != nil {
+			t.Fatalf("failed to create rolebinding %s: %v", binding.Name, err)
+		}
+	}
+
+	tenantCfg := rest.CopyConfig(kubeConfig)
+	tenantCfg.Impersonate = rest.ImpersonationConfig{
+		UserName: fmt.Sprintf("system:serviceaccount:%s:%s", testNamespace, tenantSA.Name),
+		Groups: []string{
+			"system:serviceaccounts",
+			fmt.Sprintf("system:serviceaccounts:%s", testNamespace),
+			"system:authenticated",
+		},
+	}
+	tenantClient, err := client.New(tenantCfg, client.Options{Scheme: scheme})
+	if err != nil {
+		t.Fatalf("failed to create impersonated tenant client: %v", err)
+	}
+
+	byoTGB := &elbv1beta1.TargetGroupBinding{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "byo-tgb",
+			Namespace: testNamespace,
+		},
+		Spec: elbv1beta1.TargetGroupBindingSpec{
+			TargetGroupARN: "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/fake-tg/0123456789abcdef",
+			ServiceRef: elbv1beta1.ServiceReference{
+				Name: "fake-service",
+				Port: intstr.FromInt(80),
+			},
+		},
+	}
+
+	err = wait.PollUntilContextTimeout(context.TODO(), time.Second, 30*time.Second, true, func(ctx context.Context) (bool, error) {
+		createErr := tenantClient.Create(ctx, byoTGB.DeepCopy())
+		if createErr == nil {
+			_ = kubeClient.Delete(ctx, byoTGB)
+			t.Fatalf("expected tenant TargetGroupBinding create to be denied by webhook, but it succeeded")
+		}
+		if errors.IsForbidden(createErr) && strings.Contains(createErr.Error(), "vtargetgroupbinding.aws-load-balancer-operator.openshift.io") {
+			return true, nil
+		}
+		t.Logf("waiting for webhook rejection (got %v)", createErr)
+		return false, nil
+	})
+	if err != nil {
+		t.Fatalf("did not observe expected TargetGroupBinding webhook denial: %v", err)
+	}
+
+	// Verify cluster-admin can still create, strip finalizers (UPDATE), and delete a TargetGroupBinding.
+	adminTGB := byoTGB.DeepCopy()
+	adminTGB.Name = "admin-cleanup-tgb"
+	adminTGB.Finalizers = []string{"test.aws-load-balancer-operator.openshift.io/cleanup"}
+	if err := kubeClient.Create(context.TODO(), adminTGB); err != nil {
+		t.Fatalf("expected cluster-admin TargetGroupBinding create to succeed, got: %v", err)
+	}
+	removeAdminTGBFinalizer := func() error {
+		return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			latest := &elbv1beta1.TargetGroupBinding{}
+			if getErr := kubeClient.Get(context.TODO(), types.NamespacedName{Name: adminTGB.Name, Namespace: adminTGB.Namespace}, latest); getErr != nil {
+				return getErr
+			}
+			if len(latest.Finalizers) == 0 {
+				return nil
+			}
+			latest.Finalizers = nil
+			return kubeClient.Update(context.TODO(), latest)
+		})
+	}
+	defer func() {
+		if cleanupErr := removeAdminTGBFinalizer(); cleanupErr != nil && !errors.IsNotFound(cleanupErr) {
+			t.Logf("failed to remove finalizer from %s/%s during cleanup: %v", adminTGB.Namespace, adminTGB.Name, cleanupErr)
+		}
+		waitForDeletion(context.TODO(), t, kubeClient, adminTGB, defaultTimeout)
+	}()
+
+	// Verify tenant cannot update an existing TargetGroupBinding either.
+	tenantPatchCopy := adminTGB.DeepCopy()
+	tenantPatchCopy.Spec.VpcID = "vpc-hijacked"
+	if updateErr := tenantClient.Update(context.TODO(), tenantPatchCopy); !errors.IsForbidden(updateErr) || !strings.Contains(updateErr.Error(), "vtargetgroupbinding.aws-load-balancer-operator.openshift.io") {
+		t.Fatalf("expected tenant TargetGroupBinding update to be denied by webhook, got: %v", updateErr)
+	}
+
+	// Cluster-admin removes the finalizer so deletion succeeds cleanly.
+	if err := removeAdminTGBFinalizer(); err != nil {
+		t.Fatalf("expected cluster-admin TargetGroupBinding finalizer removal to succeed, got: %v", err)
 	}
 }
 

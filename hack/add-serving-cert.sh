@@ -49,3 +49,6 @@ done
 
 oc -n "${namespace}" annotate service "${service}" "service.beta.openshift.io/serving-cert-secret-name=${secret}" --overwrite=true
 oc annotate crd "${crd}" "service.beta.openshift.io/inject-cabundle=true" --overwrite=true
+if oc get validatingwebhookconfiguration aws-load-balancer-operator-validating-webhook-configuration >/dev/null 2>&1; then
+  oc annotate validatingwebhookconfiguration aws-load-balancer-operator-validating-webhook-configuration "service.beta.openshift.io/inject-cabundle=true" --overwrite=true
+fi
