@@ -5,20 +5,6 @@ metadata:
     alm-examples: |-
       [
         {
-          "apiVersion": "elbv2.k8s.aws/v1alpha1",
-          "kind": "TargetGroupBinding",
-          "metadata": {
-            "name": "my-tgb"
-          },
-          "spec": {
-            "serviceRef": {
-              "name": "awesome-service",
-              "port": 80
-            },
-            "targetGroupARN": "\u003carn-to-targetGroup\u003e"
-          }
-        },
-        {
           "apiVersion": "elbv2.k8s.aws/v1beta1",
           "kind": "IngressClassParams",
           "metadata": {
@@ -28,20 +14,6 @@ metadata:
             "group": {
               "name": "my-group"
             }
-          }
-        },
-        {
-          "apiVersion": "elbv2.k8s.aws/v1beta1",
-          "kind": "TargetGroupBinding",
-          "metadata": {
-            "name": "my-tgb"
-          },
-          "spec": {
-            "serviceRef": {
-              "name": "awesome-service",
-              "port": 80
-            },
-            "targetGroupARN": "\u003carn-to-targetGroup\u003e"
           }
         },
         {
@@ -479,3 +451,24 @@ spec:
     targetPort: 9443
     type: ConversionWebhook
     webhookPath: /convert
+  - admissionReviewVersions:
+    - v1
+    containerPort: 443
+    deploymentName: aws-load-balancer-operator-controller-manager
+    failurePolicy: Fail
+    generateName: vtargetgroupbinding.aws-load-balancer-operator.openshift.io
+    rules:
+    - apiGroups:
+      - elbv2.k8s.aws
+      apiVersions:
+      - v1alpha1
+      - v1beta1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - targetgroupbindings
+    sideEffects: None
+    targetPort: 9443
+    type: ValidatingAdmissionWebhook
+    webhookPath: /validate-elbv2-k8s-aws-targetgroupbinding
