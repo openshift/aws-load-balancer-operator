@@ -5,20 +5,6 @@ metadata:
     alm-examples: |-
       [
         {
-          "apiVersion": "elbv2.k8s.aws/v1alpha1",
-          "kind": "TargetGroupBinding",
-          "metadata": {
-            "name": "my-tgb"
-          },
-          "spec": {
-            "serviceRef": {
-              "name": "awesome-service",
-              "port": 80
-            },
-            "targetGroupARN": "\u003carn-to-targetGroup\u003e"
-          }
-        },
-        {
           "apiVersion": "elbv2.k8s.aws/v1beta1",
           "kind": "IngressClassParams",
           "metadata": {
@@ -28,20 +14,6 @@ metadata:
             "group": {
               "name": "my-group"
             }
-          }
-        },
-        {
-          "apiVersion": "elbv2.k8s.aws/v1beta1",
-          "kind": "TargetGroupBinding",
-          "metadata": {
-            "name": "my-tgb"
-          },
-          "spec": {
-            "serviceRef": {
-              "name": "awesome-service",
-              "port": 80
-            },
-            "targetGroupARN": "\u003carn-to-targetGroup\u003e"
           }
         },
         {
@@ -137,6 +109,8 @@ spec:
           - admissionregistration.k8s.io
           resources:
           - mutatingwebhookconfigurations
+          - validatingadmissionpolicies
+          - validatingadmissionpolicybindings
           - validatingwebhookconfigurations
           verbs:
           - create
@@ -462,7 +436,7 @@ spec:
   - name: Aws Load Balancer Operator
     url: https://github.com/openshift/aws-load-balancer-operator
   maturity: alpha
-  minKubeVersion: 1.20.0
+  minKubeVersion: 1.30.0
   provider:
     name: Red Hat Inc.
     url: https://redhat.com
