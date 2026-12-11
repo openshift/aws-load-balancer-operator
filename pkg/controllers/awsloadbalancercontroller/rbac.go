@@ -10,7 +10,10 @@ import (
 )
 
 const (
-	controllerClusterRoleName = "aws-load-balancer-operator-controller-role"
+	// ControllerClusterRoleName is the name of the bundled ClusterRole bound to the operand ServiceAccount.
+	ControllerClusterRoleName = "aws-load-balancer-operator-controller-role"
+
+	controllerClusterRoleName = ControllerClusterRoleName
 )
 
 func (r *AWSLoadBalancerControllerReconciler) ensureClusterRoleAndBinding(ctx context.Context, sa *corev1.ServiceAccount, controller *albo.AWSLoadBalancerController) error {
