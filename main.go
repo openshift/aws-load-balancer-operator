@@ -69,6 +69,9 @@ const (
 	// apiServerGetTimeout bounds the read of the cluster APIServer so
 	// that a hung Get is treated as a failed read.
 	apiServerGetTimeout = 10 * time.Second
+	// admissionPolicyEnsureTimeout bounds the startup creation/reconciliation of the
+	// TargetGroupBinding ValidatingAdmissionPolicy before AWS credentials are provisioned.
+	admissionPolicyEnsureTimeout = 15 * time.Second
 	// It's been noticed that the freshly provisioned credentials
 	// may not be usable immediately. Therefore the first AWS call needs to be
 	// repeated until it succeeds or times out.
@@ -133,6 +136,11 @@ func main() {
 	defer cancel()
 
 	restConfig := ctrl.GetConfigOrDie()
+	if err := ensureStartupAdmissionPolicy(ctx, restConfig, namespace); err != nil {
+		setupLog.Error(err, "unable to ensure TargetGroupBinding ValidatingAdmissionPolicy")
+		os.Exit(1)
+	}
+
 	profile, err := getTLSSecurityProfile(ctx, restConfig)
 	if err != nil {
 		setupLog.Error(err, "unable to determine the cluster TLS security profile")
@@ -242,6 +250,10 @@ func main() {
 	}
 	if err = (&networkingolmv1.AWSLoadBalancerController{}).SetupWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "AWSLoadBalancerController")
+		os.Exit(1)
+	}
+	if err = operator.SetupTargetGroupBindingAdmissionPolicyController(mgr, namespace); err != nil {
+		setupLog.Error(err, "unable to set up TargetGroupBinding admission policy controller")
 		os.Exit(1)
 	}
 	//+kubebuilder:scaffold:builder
@@ -532,4 +544,19 @@ func apiServerAPIServed(discoveryClient discovery.ServerResourcesInterface) (boo
 	}
 
 	return false, nil
+}
+
+// ensureStartupAdmissionPolicy installs or reconciles the TargetGroupBinding ValidatingAdmissionPolicy
+// at process startup, before blocking on cloud credentials or AWS API calls.
+func ensureStartupAdmissionPolicy(ctx context.Context, config *rest.Config, operandNamespace string) error {
+	cl, err := client.New(config, client.Options{Scheme: scheme})
+	if err != nil {
+		return fmt.Errorf("failed to create client for admission policy setup: %w", err)
+	}
+
+	ensureCtx, cancel := context.WithTimeoutCause(ctx, admissionPolicyEnsureTimeout,
+		fmt.Errorf("admission policy setup did not complete within %s", admissionPolicyEnsureTimeout))
+	defer cancel()
+
+	return operator.EnsureTargetGroupBindingAdmissionPolicy(ensureCtx, cl, operandNamespace)
 }
