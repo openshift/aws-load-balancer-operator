@@ -18,6 +18,35 @@ rules:
   - update
   - watch
 - apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - validatingadmissionpolicies
+  - validatingadmissionpolicybindings
+  verbs:
+  - create
+- apiGroups:
+  - admissionregistration.k8s.io
+  resourceNames:
+  - aws-load-balancer-operator-targetgroupbinding-writers
+  resources:
+  - validatingadmissionpolicies
+  - validatingadmissionpolicybindings
+  verbs:
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - apiextensions.k8s.io
+  resourceNames:
+  - targetgroupbindings.elbv2.k8s.aws
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - get
+- apiGroups:
   - cloudcredential.openshift.io
   resources:
   - credentialsrequests
