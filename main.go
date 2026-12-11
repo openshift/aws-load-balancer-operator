@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -31,11 +32,13 @@ import (
 
 	arv1 "k8s.io/api/admissionregistration/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/discovery"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -69,6 +72,9 @@ const (
 	// apiServerGetTimeout bounds the read of the cluster APIServer so
 	// that a hung Get is treated as a failed read.
 	apiServerGetTimeout = 10 * time.Second
+	// admissionPolicyEnsureTimeout bounds the fatal startup reconciliation of the
+	// TargetGroupBinding ValidatingAdmissionPolicy before AWS credentials are provisioned.
+	admissionPolicyEnsureTimeout = 10 * time.Second
 	// It's been noticed that the freshly provisioned credentials
 	// may not be usable immediately. Therefore the first AWS call needs to be
 	// repeated until it succeeds or times out.
@@ -95,6 +101,7 @@ func init() {
 	utilruntime.Must(cco.Install(scheme))
 	utilruntime.Must(networkingv1.AddToScheme(scheme))
 	utilruntime.Must(arv1.AddToScheme(scheme))
+	utilruntime.Must(apiextensionsv1.AddToScheme(scheme))
 }
 
 func main() {
@@ -133,7 +140,38 @@ func main() {
 	defer cancel()
 
 	restConfig := ctrl.GetConfigOrDie()
-	profile, err := getTLSSecurityProfile(ctx, restConfig)
+	startupClient, err := client.New(restConfig, client.Options{Scheme: scheme})
+	if err != nil {
+		setupLog.Error(err, "unable to create startup client")
+		os.Exit(1)
+	}
+
+	// Ensure the TargetGroupBinding admission policy before blocking on cloud credentials or AWS APIs.
+	// Retry transient errors within the startup window so a brief apiserver blip does not trigger a
+	// multi-minute kubelet CrashLoopBackOff (especially on unbootstrapped STS clusters), then exit
+	// fail-closed if the policy still cannot be applied.
+	ensureCtx, cancelEnsure := context.WithTimeout(ctx, admissionPolicyEnsureTimeout)
+	var lastErr error
+	err = wait.PollUntilContextCancel(ensureCtx, time.Second, true, func(ctx context.Context) (bool, error) {
+		if applyErr := operator.EnsureTargetGroupBindingAdmissionPolicy(ctx, startupClient, namespace); applyErr != nil {
+			if !errors.Is(applyErr, context.DeadlineExceeded) {
+				lastErr = applyErr
+			}
+			setupLog.Info("retrying TargetGroupBinding ValidatingAdmissionPolicy setup", "error", applyErr.Error())
+			return false, nil
+		}
+		return true, nil
+	})
+	cancelEnsure()
+	if err != nil {
+		if lastErr == nil {
+			lastErr = err
+		}
+		setupLog.Error(lastErr, "TargetGroupBinding ValidatingAdmissionPolicy was not applied in time", "timeout", admissionPolicyEnsureTimeout)
+		os.Exit(1)
+	}
+
+	profile, err := getTLSSecurityProfile(ctx, restConfig, startupClient)
 	if err != nil {
 		setupLog.Error(err, "unable to determine the cluster TLS security profile")
 		os.Exit(1)
@@ -188,6 +226,7 @@ func main() {
 			DefaultNamespaces: map[string]cache.Config{
 				namespace: {},
 			},
+			ByObject:                    operator.AdmissionPolicyCacheByObject(),
 			DefaultEnableWatchBookmarks: ptr.To(true),
 		},
 		WebhookServer: webhookSrv,
@@ -242,6 +281,10 @@ func main() {
 	}
 	if err = (&networkingolmv1.AWSLoadBalancerController{}).SetupWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "AWSLoadBalancerController")
+		os.Exit(1)
+	}
+	if err = operator.SetupTargetGroupBindingAdmissionPolicyController(mgr, namespace); err != nil {
+		setupLog.Error(err, "unable to set up TargetGroupBinding admission policy controller")
 		os.Exit(1)
 	}
 	//+kubebuilder:scaffold:builder
@@ -410,12 +453,7 @@ type tlsProfile struct {
 // When the API is served but the cluster APIServer cannot be read, the default
 // profile is used and the watch is still set up, so a later successful read can
 // replace it.
-func getTLSSecurityProfile(ctx context.Context, config *rest.Config) (*tlsProfile, error) {
-	cl, err := client.New(config, client.Options{Scheme: scheme})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create client to fetch APIServer config: %w", err)
-	}
-
+func getTLSSecurityProfile(ctx context.Context, config *rest.Config, cl client.Client) (*tlsProfile, error) {
 	discoveryClient, err := discovery.NewDiscoveryClientForConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create discovery client: %w", err)
