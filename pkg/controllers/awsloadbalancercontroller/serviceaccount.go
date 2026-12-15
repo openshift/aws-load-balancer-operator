@@ -17,11 +17,11 @@ import (
 )
 
 func (r *AWSLoadBalancerControllerReconciler) ensureControllerServiceAccount(ctx context.Context, namespace string, controller *albo.AWSLoadBalancerController) (*corev1.ServiceAccount, error) {
-	nsName := types.NamespacedName{Namespace: r.Namespace, Name: fmt.Sprintf("%s-%s", controllerResourcePrefix, controller.Name)}
+	nsName := types.NamespacedName{Namespace: r.Namespace, Name: ControllerServiceAccountName()}
 
 	reqLogger := log.FromContext(ctx).WithValues("serviceaccout", nsName)
 
-	desired := desiredAWSLoadBalancerServiceAccount(namespace, controller)
+	desired := desiredAWSLoadBalancerServiceAccount(namespace)
 
 	if err := controllerutil.SetControllerReference(controller, desired, r.Scheme); err != nil {
 		return nil, fmt.Errorf("failed to set the controller reference for serviceaccount %q: %w", nsName.Name, err)
@@ -69,11 +69,11 @@ func (r *AWSLoadBalancerControllerReconciler) updateServiceAccount(ctx context.C
 	return updatedSA, nil
 }
 
-func desiredAWSLoadBalancerServiceAccount(namespace string, controller *albo.AWSLoadBalancerController) *corev1.ServiceAccount {
+func desiredAWSLoadBalancerServiceAccount(namespace string) *corev1.ServiceAccount {
 	return &corev1.ServiceAccount{
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: namespace,
-			Name:      fmt.Sprintf("%s-%s", controllerResourcePrefix, controller.Name),
+			Name:      ControllerServiceAccountName(),
 		},
 		AutomountServiceAccountToken: ptr.To[bool](true),
 	}
