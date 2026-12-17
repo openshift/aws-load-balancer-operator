@@ -18,6 +18,9 @@ entries:
       - name: aws-load-balancer-operator.v1.2.1
         replaces: aws-load-balancer-operator.v1.2.0
         skipRange: <1.2.1
+      - name: aws-load-balancer-operator.v1.2.2
+        replaces: aws-load-balancer-operator.v1.2.1
+        skipRange: <1.2.2
     name: stable-v1
     package: aws-load-balancer-operator
     schema: olm.channel
@@ -43,6 +46,9 @@ entries:
       - name: aws-load-balancer-operator.v1.2.1
         replaces: aws-load-balancer-operator.v1.2.0
         skipRange: <1.2.1
+      - name: aws-load-balancer-operator.v1.2.2
+        replaces: aws-load-balancer-operator.v1.2.1
+        skipRange: <1.2.2
     name: stable-v1.2
     package: aws-load-balancer-operator
     schema: olm.channel
@@ -57,6 +63,9 @@ entries:
     schema: olm.bundle
   - image: registry.redhat.io/albo/aws-load-balancer-operator-bundle@sha256:b10a23dacdb76df4ce2cea789223ed789d052edeaeede3dd7cdaf5b7411cc147
     name: aws-load-balancer-operator.v1.2.1
+    schema: olm.bundle
+  - image: registry.redhat.io/albo/aws-load-balancer-operator-bundle@sha256:b31fda93ffcffabcbbccf14fae536092e129e49864c66981f14f956b118b888e
+    name: aws-load-balancer-operator.v1.2.2
     schema: olm.bundle
   - schema: olm.deprecations
     package: aws-load-balancer-operator
