@@ -457,6 +457,15 @@ spec:
       optional: true
     - name: netrc
       optional: true
+  taskRunSpecs:
+  - pipelineTaskName: fbc-fips-check-oci-ta
+    stepSpecs:
+    - name: get-unique-related-images
+      computeResources:
+        requests:
+          memory: 8Gi
+        limits:
+          memory: 8Gi
   taskRunTemplate:
     serviceAccountName: build-pipeline-aws-lb-fbc-container-aws-lb-optr-fbc-v4-16
   workspaces:
