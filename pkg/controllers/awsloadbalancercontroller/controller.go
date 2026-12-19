@@ -59,6 +59,11 @@ const (
 	secretMissingReEnqueueDuration = time.Second * 30
 )
 
+// ControllerServiceAccountName returns the ServiceAccount name managed for the cluster AWSLoadBalancerController instance.
+func ControllerServiceAccountName() string {
+	return fmt.Sprintf("%s-%s", controllerResourcePrefix, controllerName)
+}
+
 // AWSLoadBalancerControllerReconciler reconciles a AWSLoadBalancerController object
 type AWSLoadBalancerControllerReconciler struct {
 	client.Client

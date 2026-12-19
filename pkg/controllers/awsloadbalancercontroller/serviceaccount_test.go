@@ -126,6 +126,10 @@ func TestEnsureServiceAccount(t *testing.T) {
 				t.Fatalf("error expected but not received")
 			}
 
+			if sa.Name != ControllerServiceAccountName() {
+				t.Fatalf("expected serviceaccount name %q, got %q", ControllerServiceAccountName(), sa.Name)
+			}
+
 			if sa.AutomountServiceAccountToken != nil && *sa.AutomountServiceAccountToken != true {
 				t.Fatalf("sa expected to have AutomountServiceAccountToken=true")
 			}
