@@ -11,13 +11,13 @@ metadata:
     features.operators.openshift.io/token-auth-aws: "true"
     features.operators.openshift.io/token-auth-azure: "false"
     features.operators.openshift.io/token-auth-gcp: "false"
-    olm.skipRange: <1.2.2
+    olm.skipRange: <1.2.3
     operatorframework.io/suggested-namespace: aws-load-balancer-operator
     operators.openshift.io/valid-subscription: '["OpenShift Kubernetes Engine", "OpenShift
       Container Platform", "OpenShift Platform Plus"]'
     repository: https://github.com/openshift/aws-load-balancer-operator
     support: Red Hat, Inc.
-  name: aws-load-balancer-operator.v1.2.2
+  name: aws-load-balancer-operator.v1.2.3
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -78,4 +78,4 @@ spec:
   provider:
     name: Red Hat Inc.
     url: https://redhat.com
-  version: 1.2.2
+  version: 1.2.3
